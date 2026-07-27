@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#16181C">
+<title>MDReader — 広告なしMarkdownビューア</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MDReader">
+<style>
+  :root{
+    --bg:#F7F3EC; --surface:#FFFFFF; --surface-2:#EFE9DD; --border:#E1D9C8;
+    --text:#2B2823; --muted:#7A7263; --accent:#B5652E; --accent-soft:#F0DFCB;
+    --code-bg:#2B2823; --code-text:#F0EAD8;
+    --radius:12px;
+  }
+  html[data-theme="dark"]{
+    --bg:#16181C; --surface:#1F2226; --surface-2:#25292E; --border:#2C3036;
+    --text:#E8E6E2; --muted:#8B8F96; --accent:#E8A33D; --accent-soft:#3A2E17;
+    --code-bg:#0F1114; --code-text:#E8E6E2;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,"Segoe UI",sans-serif;
+    transition:background .15s ease, color .15s ease;}
+
+  .toolbar{
+    position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:8px;
+    padding:12px 14px; background:var(--surface); border-bottom:1px solid var(--border);
+  }
+  .toolbar h1{font-size:15px; font-weight:700; margin:0; flex:1; letter-spacing:-.01em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tb-btn{
+    border:1px solid var(--border); background:var(--surface-2); color:var(--text);
+    border-radius:9px; padding:7px 10px; font-size:13px; cursor:pointer; white-space:nowrap;
+    display:flex; align-items:center; gap:4px;
+  }
+  .tb-btn:active{background:var(--accent-soft);}
+  .tb-icon{width:34px; padding:7px; justify-content:center;}
+  input[type=file]{display:none;}
+
+  main{max-width:720px; margin:0 auto; padding:0 20px 60px;}
+
+  .landing{padding:40px 20px 20px; text-align:center;}
+  .landing .icon{font-size:34px; opacity:.7; margin-bottom:8px;}
+  .landing h2{font-size:17px; margin:0 0 6px;}
+  .landing p{color:var(--muted); font-size:13px; margin:0 0 22px; line-height:1.6;}
+  .open-btn{
+    display:inline-block; border:1.5px dashed var(--border); border-radius:var(--radius);
+    padding:20px 30px; font-weight:600; font-size:14.5px; cursor:pointer; background:var(--surface);
+    margin-bottom:12px;
+  }
+  .open-btn:active{background:var(--accent-soft); border-color:var(--accent);}
+  .paste-toggle{color:var(--accent); font-size:13px; text-decoration:underline; cursor:pointer; background:none; border:none; padding:6px;}
+
+  .paste-box{display:none; max-width:600px; margin:14px auto 0; text-align:left;}
+  .paste-box.show{display:block;}
+  .paste-box textarea{
+    width:100%; min-height:180px; background:var(--surface); border:1px solid var(--border);
+    border-radius:10px; color:var(--text); font-family:monospace; font-size:13px; padding:12px;
+    resize:vertical;
+  }
+  .paste-box .go{
+    margin-top:8px; width:100%; background:var(--accent); color:var(--surface); border:none;
+    border-radius:9px; padding:11px; font-weight:700; font-size:14px; cursor:pointer;
+  }
+
+  .meta-line{color:var(--muted); font-size:12px; margin:16px 0 0; display:none;}
+  .meta-line.show{display:block;}
+
+  .content{display:none; line-height:1.85; font-size:16px; padding-top:8px;}
+  .content.show{display:block;}
+  .content h1,.content h2,.content h3,.content h4,.content h5,.content h6{
+    line-height:1.4; margin:1.6em 0 .6em; font-weight:700; scroll-margin-top:64px;
+  }
+  .content h1{font-size:1.55em; border-bottom:1px solid var(--border); padding-bottom:.3em;}
+  .content h2{font-size:1.3em;}
+  .content h3{font-size:1.12em;}
+  .content h4,.content h5,.content h6{font-size:1em; color:var(--muted);}
+  .content p{margin:.9em 0;}
+  .content a{color:var(--accent); text-decoration:underline; text-decoration-color:var(--accent-soft);}
+  .content strong{font-weight:700;}
+  .content em{font-style:italic;}
+  .content del{opacity:.6;}
+  .content ul,.content ol{margin:.7em 0; padding-left:1.4em;}
+  .content li{margin:.35em 0;}
+  .content li.task{list-style:none; margin-left:-1.4em; padding-left:0;}
+  .content li.task input{margin-right:6px;}
+  .content blockquote{
+    margin:1em 0; padding:.4em 1em; border-left:3px solid var(--accent);
+    background:var(--surface); color:var(--muted); border-radius:0 8px 8px 0;
+  }
+  .content blockquote p{margin:.5em 0;}
+  .content code{
+    background:var(--surface-2); color:var(--accent); padding:.15em .4em; border-radius:5px;
+    font-family:'JetBrains Mono',Consolas,monospace; font-size:.88em;
+  }
+  .content pre{
+    background:var(--code-bg); border-radius:10px; padding:14px 16px; overflow-x:auto; margin:1em 0;
+  }
+  .content pre code{background:none; color:var(--code-text); padding:0; font-size:13.5px; line-height:1.6;}
+  .content img{max-width:100%; border-radius:8px; display:block; margin:1em 0;}
+  .content hr{border:none; border-top:1px solid var(--border); margin:2em 0;}
+  .content .table-wrap{overflow-x:auto; margin:1em 0;}
+  .content table{border-collapse:collapse; width:100%; font-size:14px;}
+  .content th,.content td{border:1px solid var(--border); padding:8px 10px;}
+  .content th{background:var(--surface-2); font-weight:700;}
+  .content details.toc{
+    background:var(--surface); border:1px solid var(--border); border-radius:10px;
+    padding:10px 14px; margin:0 0 1.4em; font-size:14px;
+  }
+  .content details.toc summary{font-weight:700; cursor:pointer; color:var(--muted);}
+  .content details.toc ul{margin:.5em 0 0; padding-left:1.2em; list-style:none;}
+  .content details.toc li{margin:.3em 0;}
+  .content details.toc a{text-decoration:none;}
+  .content details.toc .lvl-1{padding-left:0;}
+  .content details.toc .lvl-2{padding-left:1em;}
+  .content details.toc .lvl-3{padding-left:2em;}
+
+  .empty-hint{display:none;}
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="toolbar">
+  <button class="tb-btn tb-icon" id="themeBtn" title="テーマ切替">🌙</button>
+  <h1 id="fileTitle">MDReader</h1>
+  <button class="tb-btn" id="fontMinus">A-</button>
+  <button class="tb-btn" id="fontPlus">A+</button>
+  <label class="tb-btn" for="fileInput">開く</label>
+  <input type="file" id="fileInput" accept=".md,.markdown,.txt,text/markdown,text/plain">
+</div>
+
+<main>
+  <div class="landing" id="landing">
+    <div class="icon">📄</div>
+    <h2>広告なしのシンプルなビューア</h2>
+    <p>ファイルを選ぶか、テキストを貼り付けるだけで表示します。<br>データはどこにも送信されず、端末内だけで処理されます。</p>
+    <label class="open-btn" for="fileInput">ファイルを開く</label>
+    <div>
+      <button class="paste-toggle" id="pasteToggleBtn">またはテキストを貼り付けて表示</button>
+    </div>
+    <div class="paste-box" id="pasteBox">
+      <textarea id="pasteArea" placeholder="ここにMarkdownテキストを貼り付け"></textarea>
+      <button class="go" id="pasteGoBtn">表示する</button>
+    </div>
+  </div>
+
+  <p class="meta-line" id="metaLine"></p>
+  <div class="content" id="content"></div>
+</main>
+
+<script>
+/* ---------- テーマ・文字サイズ ---------- */
+const root = document.documentElement;
+const themeBtn = document.getElementById('themeBtn');
+const savedTheme = localStorage.getItem('mdreader-theme') ||
+  (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+setTheme(savedTheme);
+
+function setTheme(t){
+  root.setAttribute('data-theme', t);
+  themeBtn.textContent = t === 'dark' ? '🌙' : '☀️';
+  localStorage.setItem('mdreader-theme', t);
+}
+themeBtn.addEventListener('click', ()=>{
+  setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+});
+
+const content = document.getElementById('content');
+let fontSize = parseInt(localStorage.getItem('mdreader-fontsize') || '16', 10);
+applyFontSize();
+function applyFontSize(){ content.style.fontSize = fontSize + 'px'; }
+document.getElementById('fontPlus').addEventListener('click', ()=>{
+  fontSize = Math.min(24, fontSize + 1);
+  localStorage.setItem('mdreader-fontsize', fontSize);
+  applyFontSize();
+});
+document.getElementById('fontMinus').addEventListener('click', ()=>{
+  fontSize = Math.max(13, fontSize - 1);
+  localStorage.setItem('mdreader-fontsize', fontSize);
+  applyFontSize();
+});
+
+/* ---------- 貼り付け表示 ---------- */
+const pasteToggleBtn = document.getElementById('pasteToggleBtn');
+const pasteBox = document.getElementById('pasteBox');
+pasteToggleBtn.addEventListener('click', ()=> pasteBox.classList.toggle('show'));
+document.getElementById('pasteGoBtn').addEventListener('click', ()=>{
+  const text = document.getElementById('pasteArea').value;
+  if (text.trim()) render(text, '貼り付けたテキスト');
+});
+
+/* ---------- ファイル読み込み ---------- */
+document.getElementById('fileInput').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => render(reader.result, file.name);
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+/* ---------- Markdownパーサ ---------- */
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function inlineParse(raw){
+  const codeSpans = [];
+  const MARK = String.fromCharCode(0);
+  let text = raw.replace(/`([^`]+)`/g, (m, code) => {
+    codeSpans.push(escapeHtml(code));
+    return `${MARK}${codeSpans.length - 1}${MARK}`;
+  });
+  text = escapeHtml(text);
+  // images
+  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+    (m, alt, url, title) => `<img alt="${alt}" src="${url}"${title ? ` title="${title}"` : ''}>`);
+  // links
+  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+    (m, label, url, title) => `<a href="${url}"${title ? ` title="${title}"` : ''} target="_blank" rel="noopener">${label}</a>`);
+  // bold+italic / bold / italic / strikethrough
+  text = text.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  text = text.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  text = text.replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/g, '$1<em>$2</em>');
+  text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  // bare URL autolink
+  text = text.replace(/(^|[\s(])((https?:\/\/[^\s<]+))/g, (m, pre, url) =>
+    `${pre}<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
+  // restore code spans
+  text = text.replace(new RegExp(MARK + '(\\d+)' + MARK, 'g'), (m, idx) => `<code>${codeSpans[idx]}</code>`);
+  return text;
+}
+
+function parseMarkdown(src){
+  const lines = src.replace(/\r\n?/g, '\n').split('\n');
+  const headings = [];
+  let html = '';
+  let i = 0;
+  let inCode = false, codeLang = '', codeBuf = [];
+  let listStack = [];
+  let paraBuf = [];
+
+  function flushPara(){
+    if (paraBuf.length){
+      html += `<p>${inlineParse(paraBuf.join(' '))}</p>\n`;
+      paraBuf = [];
+    }
+  }
+  function closeLists(){
+    while (listStack.length){
+      html += listStack.pop().type === 'ul' ? '</ul>\n' : '</ol>\n';
+    }
+  }
+
+  while (i < lines.length){
+    const line = lines[i];
+
+    const fence = line.match(/^(```|~~~)(.*)$/);
+    if (fence){
+      if (!inCode){
+        flushPara(); closeLists();
+        inCode = true; codeLang = fence[2].trim(); codeBuf = [];
+      } else {
+        html += `<pre><code>${codeBuf.map(escapeHtml).join('\n')}</code></pre>\n`;
+        inCode = false; codeBuf = [];
+      }
+      i++; continue;
+    }
+    if (inCode){ codeBuf.push(line); i++; continue; }
+
+    if (/^\s*$/.test(line)){ flushPara(); closeLists(); i++; continue; }
+
+    let m = line.match(/^(#{1,6})\s+(.*)$/);
+    if (m){
+      flushPara(); closeLists();
+      const level = m[1].length;
+      const text = m[2].trim();
+      const id = `h${headings.length}`;
+      headings.push({level, text, id});
+      html += `<h${level} id="${id}">${inlineParse(text)}</h${level}>\n`;
+      i++; continue;
+    }
+
+    if (/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)){
+      flushPara(); closeLists();
+      html += '<hr>\n';
+      i++; continue;
+    }
+
+    if (/^>\s?/.test(line)){
+      flushPara(); closeLists();
+      const quoteLines = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])){
+        quoteLines.push(lines[i].replace(/^>\s?/, ''));
+        i++;
+      }
+      html += `<blockquote>${parseMarkdown(quoteLines.join('\n')).html}</blockquote>\n`;
+      continue;
+    }
+
+    if (/\|/.test(line) && i + 1 < lines.length &&
+        /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[i + 1])){
+      flushPara(); closeLists();
+      const headerCells = line.trim().replace(/^\||\|$/g, '').split('|').map(s => s.trim());
+      const aligns = lines[i + 1].trim().replace(/^\||\|$/g, '').split('|').map(s => {
+        s = s.trim();
+        if (/^:-+:$/.test(s)) return 'center';
+        if (/^-+:$/.test(s)) return 'right';
+        if (/^:-+$/.test(s)) return 'left';
+        return '';
+      });
+      const rows = [];
+      i += 2;
+      while (i < lines.length && /\|/.test(lines[i]) && !/^\s*$/.test(lines[i])){
+        rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(s => s.trim()));
+        i++;
+      }
+      html += '<div class="table-wrap"><table><thead><tr>' +
+        headerCells.map((c, idx) => `<th style="text-align:${aligns[idx] || 'left'}">${inlineParse(c)}</th>`).join('') +
+        '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + r.map((c, idx) => `<td style="text-align:${aligns[idx] || 'left'}">${inlineParse(c)}</td>`).join('') + '</tr>').join('') +
+        '</tbody></table></div>\n';
+      continue;
+    }
+
+    const ulMatch = line.match(/^(\s*)([-*+])\s+(.*)$/);
+    const olMatch = line.match(/^(\s*)(\d+)[.)]\s+(.*)$/);
+    if (ulMatch || olMatch){
+      flushPara();
+      const indent = (ulMatch || olMatch)[1].length;
+      const type = ulMatch ? 'ul' : 'ol';
+      let text = (ulMatch || olMatch)[3];
+      let checked = null;
+      const task = text.match(/^\[([ xX])\]\s+(.*)$/);
+      if (task){ checked = task[1].toLowerCase() === 'x'; text = task[2]; }
+
+      while (listStack.length && listStack[listStack.length - 1].indent > indent){
+        html += listStack.pop().type === 'ul' ? '</ul>\n' : '</ol>\n';
+      }
+      if (!listStack.length || listStack[listStack.length - 1].indent < indent){
+        html += type === 'ul' ? '<ul>\n' : '<ol>\n';
+        listStack.push({type, indent});
+      } else if (listStack[listStack.length - 1].type !== type){
+        html += listStack.pop().type === 'ul' ? '</ul>\n' : '</ol>\n';
+        html += type === 'ul' ? '<ul>\n' : '<ol>\n';
+        listStack.push({type, indent});
+      }
+      if (checked !== null){
+        html += `<li class="task"><input type="checkbox" disabled ${checked ? 'checked' : ''}> ${inlineParse(text)}</li>\n`;
+      } else {
+        html += `<li>${inlineParse(text)}</li>\n`;
+      }
+      i++; continue;
+    }
+
+    closeLists();
+    paraBuf.push(line.trim());
+    i++;
+  }
+  flushPara();
+  closeLists();
+  if (inCode && codeBuf.length){
+    html += `<pre><code>${codeBuf.map(escapeHtml).join('\n')}</code></pre>\n`;
+  }
+  return {html, headings};
+}
+
+/* ---------- 表示処理 ---------- */
+function buildToc(headings){
+  const relevant = headings.filter(h => h.level <= 3);
+  if (relevant.length < 3) return '';
+  const items = relevant.map(h =>
+    `<li class="lvl-${h.level}"><a href="#${h.id}">${escapeHtml(h.text)}</a></li>`
+  ).join('');
+  return `<details class="toc"><summary>目次</summary><ul>${items}</ul></details>`;
+}
+
+function render(text, name){
+  const {html, headings} = parseMarkdown(text);
+  const toc = buildToc(headings);
+  content.innerHTML = toc + html;
+
+  document.getElementById('landing').style.display = 'none';
+  content.classList.add('show');
+
+  const charCount = text.length;
+  const minutes = Math.max(1, Math.round(charCount / 500));
+  const metaLine = document.getElementById('metaLine');
+  metaLine.textContent = `約${charCount.toLocaleString()}文字 ・ 読了目安 ${minutes}分`;
+  metaLine.classList.add('show');
+
+  document.getElementById('fileTitle').textContent = name || 'MDReader';
+  window.scrollTo(0, 0);
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
